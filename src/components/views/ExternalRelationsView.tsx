@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { PageBody } from '@/components/PageBody';
 import { SectionHeader } from '@/components/SectionHeader';
 import { RelationsTableDialog } from '@/components/RelationsTableDialog';
+import { RELATION_TEXT_FIELDS } from '@/lib/relationFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -100,44 +101,126 @@ function RowActions({ relation, onEdit, onDelete }: { relation: ExternalRelation
   );
 }
 
-const GROUPS: { type: RelationType | null; title: string; icon: typeof Handshake }[] = [
+const GROUPS: {
+  type: RelationType | null;
+  title: string;
+  icon: typeof Handshake;
+}[] = [
   { type: 'sponsor', title: 'Sponsors', icon: Handshake },
   { type: 'partner', title: 'Partners', icon: Gift },
   { type: 'speaker', title: 'Speakers', icon: Mic },
   { type: null, title: 'Needs a type', icon: HelpCircle },
 ];
 
-/** One relation: its fields by type, notes toggle and actions. */
-function RelationRow({ relation: r, notesVersion, onEdit, onDelete }: { relation: ExternalRelation; notesVersion: number; onEdit: () => void; onDelete: () => void }) {
-  const Icon = GROUPS.find((g) => g.type === r.type)?.icon ?? HelpCircle;
+/** Columns shown before a row is expanded. */
+const SUMMARY: {
+  label: string;
+  value: (r: ExternalRelation) => string | null;
+}[] = [
+  { label: 'Contact', value: (r) => r.contact },
+  { label: 'Company', value: (r) => r.name },
+  { label: 'Email', value: (r) => r.email },
+  { label: 'Status', value: (r) => r.status },
+  { label: 'Ask for', value: (r) => r.askFor },
+];
+const SUMMARY_KEYS = new Set(['contact', 'email', 'status', 'askFor']);
+
+/** A cell value, as a link when it is one. */
+function Value({ text }: { text: string | null }) {
+  if (!text) return <span className="text-muted-foreground/60">—</span>;
+  if (/^https?:\/\/\S+$/.test(text))
+    return (
+      <a href={text} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="break-all text-primary hover:underline">
+        {text.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
+      </a>
+    );
+  if (/^\S+@\S+\.\S+$/.test(text))
+    return (
+      <a href={`mailto:${text}`} onClick={(e) => e.stopPropagation()} className="break-all hover:text-primary hover:underline">
+        {text}
+      </a>
+    );
+  return <span className="whitespace-pre-line">{text}</span>;
+}
+
+/** One relation as a summary row; clicking it shows every other field, notes and actions. */
+function RelationRow({
+  relation: r,
+  notesVersion,
+  onEdit,
+  onDelete,
+}: {
+  relation: ExternalRelation;
+  notesVersion: number;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
   return (
-    <article className="flex items-start gap-4 py-4">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-medium text-foreground">{r.name}</h3>
-        {r.type === 'sponsor' ? (
-          <div className="mt-1.5 grid gap-x-8 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-            <span>
-              Bounty: <span className="text-foreground">{formatBounty(r.bountyMyr)}</span>
-            </span>
-            <span>
-              Ops: <span className="text-foreground">{r.opsMyr === null ? '—' : formatRM(r.opsMyr)}</span>
-            </span>
-            <DocLink href={r.sponsorshipFormUrl} label="Sponsorship form" />
-            {/* Replaced by notes; older rows may still have a link */}
-            {r.proofOfPaymentUrl && <DocLink href={r.proofOfPaymentUrl} label="Proof of payment" />}
-          </div>
-        ) : r.type ? (
-          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
-            {r.valueProvided ?? (r.type === 'speaker' ? 'Talk details not added yet.' : 'Value provided not added yet.')}
-          </p>
-        ) : (
-          <p className="mt-1 text-xs text-muted-foreground">No Sponsor/Partner/Speaker type yet. Edit to choose.</p>
-        )}
-        <RowNotes relation={r} version={notesVersion} />
-      </div>
-      <RowActions relation={r} onEdit={onEdit} onDelete={onDelete} />
-    </article>
+    <>
+      <tr
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen((o) => !o))}
+        tabIndex={0}
+        aria-expanded={open}
+        className="cursor-pointer border-b border-border align-top transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+      >
+        <td className="w-6 py-2.5 pl-1">
+          <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', !open && '-rotate-90')} />
+        </td>
+        {SUMMARY.map((c) => (
+          <td key={c.label} className={cn('px-2 py-2.5', c.label === 'Company' && 'font-medium')}>
+            <Value text={c.value(r)} />
+          </td>
+        ))}
+      </tr>
+      {open && (
+        <tr className="border-b border-border bg-muted/20">
+          <td />
+          <td colSpan={SUMMARY.length} className="px-2 pb-4 pt-2">
+            <div className="flex items-start gap-4">
+              <dl className="grid flex-1 gap-x-8 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
+                {RELATION_TEXT_FIELDS.filter((f) => !SUMMARY_KEYS.has(f.key)).map((f) => (
+                  <div key={f.key} className={cn(f.key === 'whyTheyFit' && 'sm:col-span-2 lg:col-span-3')}>
+                    <dt className="text-muted-foreground">{f.label}</dt>
+                    <dd className="mt-0.5">
+                      <Value text={r[f.key]} />
+                    </dd>
+                  </div>
+                ))}
+                {r.type === 'sponsor' && (
+                  <>
+                    <div>
+                      <dt className="text-muted-foreground">Bounty</dt>
+                      <dd className="mt-0.5">{formatBounty(r.bountyMyr)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Ops</dt>
+                      <dd className="mt-0.5">{r.opsMyr === null ? '—' : formatRM(r.opsMyr)}</dd>
+                    </div>
+                    <div className="text-muted-foreground">
+                      <DocLink href={r.sponsorshipFormUrl} label="Sponsorship form" />
+                      {/* Replaced by notes; older rows may still have a link */}
+                      {r.proofOfPaymentUrl && <DocLink href={r.proofOfPaymentUrl} label="Proof of payment" />}
+                    </div>
+                  </>
+                )}
+                {(r.type === 'partner' || r.type === 'speaker') && (
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <dt className="text-muted-foreground">{r.type === 'speaker' ? 'Talk details' : 'Value provided'}</dt>
+                    <dd className="mt-0.5">
+                      <Value text={r.valueProvided} />
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              <RowActions relation={r} onEdit={onEdit} onDelete={onDelete} />
+            </div>
+            <RowNotes relation={r} version={notesVersion} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -162,11 +245,18 @@ function AddEventDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenCh
     setSaving(true);
     try {
       await onAdd(name.trim());
-      toast({ title: 'Event added', description: `"${name.trim()}" is now an event in External Relations.` });
+      toast({
+        title: 'Event added',
+        description: `"${name.trim()}" is now an event in External Relations.`,
+      });
       setName('');
       onOpenChange(false);
     } catch (err) {
-      toast({ title: "Couldn't add event", description: (err as Error).message, variant: 'destructive' });
+      toast({
+        title: "Couldn't add event",
+        description: (err as Error).message,
+        variant: 'destructive',
+      });
     } finally {
       setSaving(false);
     }
@@ -223,10 +313,17 @@ export function ExternalRelationsView() {
     setDeletePending(true);
     try {
       await remove(deleting.id);
-      toast({ title: 'Relation deleted', description: `"${deleting.name}" was moved to Notion's trash.` });
+      toast({
+        title: 'Relation deleted',
+        description: `"${deleting.name}" was moved to Notion's trash.`,
+      });
       setDeleting(null);
     } catch (err) {
-      toast({ title: "Couldn't delete", description: (err as Error).message, variant: 'destructive' });
+      toast({
+        title: "Couldn't delete",
+        description: (err as Error).message,
+        variant: 'destructive',
+      });
     } finally {
       setDeletePending(false);
     }
@@ -319,19 +416,33 @@ export function ExternalRelationsView() {
                         <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                           {g.title} <span className="font-normal">· {groupRows.length}</span>
                         </h3>
-                        <div className="divide-y divide-border">
-                          {groupRows.map((r) => (
-                            <RelationRow
-                              key={r.id}
-                              relation={r}
-                              notesVersion={notesVersion}
-                              onEdit={() => {
-                                setEditing(r);
-                                setDialogOpen(true);
-                              }}
-                              onDelete={() => setDeleting(r)}
-                            />
-                          ))}
+                        <div className="overflow-x-auto">
+                          <table className="mt-2 w-full border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+                                <th className="w-6" />
+                                {SUMMARY.map((c) => (
+                                  <th key={c.label} className="px-2 py-2 font-semibold">
+                                    {c.label}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {groupRows.map((r) => (
+                                <RelationRow
+                                  key={r.id}
+                                  relation={r}
+                                  notesVersion={notesVersion}
+                                  onEdit={() => {
+                                    setEditing(r);
+                                    setDialogOpen(true);
+                                  }}
+                                  onDelete={() => setDeleting(r)}
+                                />
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
                     );
@@ -359,7 +470,6 @@ export function ExternalRelationsView() {
         onOpenChange={(open) => !open && setTableEvent(null)}
         event={tableEvent ?? ''}
         relations={tableEvent === null ? [] : sectionRows(tableEvent)}
-        events={events}
         onApply={applyChanges}
       />
 

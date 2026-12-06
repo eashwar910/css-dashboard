@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useApiResource } from '@/hooks/useApiResource';
+import type { RelationTextField } from '@/lib/relationFields';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useExternalRelations
@@ -15,7 +16,8 @@ export type RelationType = 'sponsor' | 'partner' | 'speaker';
 /** An event name: a Notion `Project` option, e.g. NottsHack. */
 export type Project = string;
 
-export interface ExternalRelation {
+/** Outreach columns: contact, email, status, ask for… (see RELATION_TEXT_FIELDS). */
+export interface ExternalRelation extends Record<RelationTextField, string | null> {
   id: string;
   name: string;
   /** null when Type of Relation isn't set in Notion yet. */

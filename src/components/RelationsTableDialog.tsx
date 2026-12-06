@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { parseTsv } from '@/lib/tsv';
+import { RELATION_TEXT_FIELDS, type RelationTextField } from '@/lib/relationFields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import type { ExternalRelation, ExternalRelationInput, RelationType } from '@/hooks/useExternalRelations';
+import type { ExternalRelation, ExternalRelationInput } from '@/hooks/useExternalRelations';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Spreadsheet-style editor for one event's relations. Every cell is a text
@@ -15,16 +16,15 @@ import type { ExternalRelation, ExternalRelationInput, RelationType } from '@/ho
 // ─────────────────────────────────────────────────────────────────────────────
 
 const COLUMNS = [
-  { key: 'name', label: 'Name', width: 'min-w-[180px]' },
-  { key: 'type', label: 'Type', width: 'min-w-[96px]' },
-  { key: 'bountyMyr', label: 'Bounty (MYR)', width: 'min-w-[100px]' },
-  { key: 'opsMyr', label: 'Ops (MYR)', width: 'min-w-[100px]' },
-  { key: 'sponsorshipFormUrl', label: 'Sponsorship form', width: 'min-w-[180px]' },
-  { key: 'valueProvided', label: 'Value / talk details', width: 'min-w-[220px]' },
-  { key: 'project', label: 'Event', width: 'min-w-[110px]' },
-] as const;
+  { key: 'name', label: 'Company', width: 'min-w-[160px]' },
+  ...RELATION_TEXT_FIELDS.map((f) => ({
+    key: f.key,
+    label: f.label,
+    width: f.key === 'whyTheyFit' ? 'min-w-[260px]' : 'min-w-[130px]',
+  })),
+] as const satisfies readonly { key: string; label: string; width: string }[];
 
-type Col = (typeof COLUMNS)[number]['key'];
+type Col = 'name' | RelationTextField;
 type Cells = Record<Col, string>;
 interface Row {
   key: number;
@@ -33,78 +33,45 @@ interface Row {
   cells: Cells;
 }
 
-const TYPE_LABEL: Record<RelationType, string> = { sponsor: 'Sponsor', partner: 'Partner', speaker: 'Speaker' };
-
 function toCells(r: ExternalRelation): Cells {
-  return {
-    name: r.name,
-    type: r.type ? TYPE_LABEL[r.type] : '',
-    bountyMyr: r.bountyMyr?.toString() ?? '',
-    opsMyr: r.opsMyr?.toString() ?? '',
-    sponsorshipFormUrl: r.sponsorshipFormUrl ?? '',
-    valueProvided: r.valueProvided ?? '',
-    project: r.project ?? '',
-  };
+  return Object.fromEntries(COLUMNS.map((c) => [c.key, r[c.key] ?? ''])) as Cells;
 }
 
-const blank = (project: string): Cells => ({ name: '', type: '', bountyMyr: '', opsMyr: '', sponsorshipFormUrl: '', valueProvided: '', project });
+const blank = (): Cells => Object.fromEntries(COLUMNS.map((c) => [c.key, ''])) as Cells;
 
-/** "RM 1,200.50" → 1200.5; "" → null; anything else → NaN. */
-function parseAmount(text: string): number | null {
-  const cleaned = text.replace(/rm|myr|,|\s/gi, '');
-  if (cleaned === '') return null;
-  const n = Number(cleaned);
-  return Number.isFinite(n) && n >= 0 ? n : NaN;
+/** Nothing typed in the row. */
+const isBlank = (cells: Cells) => COLUMNS.every((c) => cells[c.key].trim() === '');
+
+/** A header cell's column, matched loosely: "Why they fit" matches "Why they fit (evidence)", "Name" matches Company. */
+function headerColumn(text: string): Col | undefined {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\(.*\)$/, '');
+  if (!t) return undefined;
+  if (t === 'name') return 'name';
+  return COLUMNS.find((c) => c.label.toLowerCase().replace(/\s*\(.*\)$/, '') === t)?.key;
 }
-
-/** The input for a row, or the columns that are invalid. */
-function parseRow(cells: Cells, events: string[]): { input: ExternalRelationInput; bad: Col[] } {
-  const bad: Col[] = [];
-  const type = (Object.keys(TYPE_LABEL) as RelationType[]).find((t) => t === cells.type.trim().toLowerCase());
-  const bountyMyr = parseAmount(cells.bountyMyr);
-  const opsMyr = parseAmount(cells.opsMyr);
-  const project = cells.project.trim() === '' ? null : events.find((e) => e.toLowerCase() === cells.project.trim().toLowerCase());
-  const link = cells.sponsorshipFormUrl.trim();
-  if (!cells.name.trim()) bad.push('name');
-  if (!type) bad.push('type');
-  if (Number.isNaN(bountyMyr)) bad.push('bountyMyr');
-  if (Number.isNaN(opsMyr)) bad.push('opsMyr');
-  if (link && !/^https?:\/\/\S+$/i.test(link)) bad.push('sponsorshipFormUrl');
-  if (project === undefined) bad.push('project');
-  return {
-    input: {
-      name: cells.name.trim(),
-      type: type ?? 'sponsor',
-      bountyMyr,
-      opsMyr,
-      sponsorshipFormUrl: link || null,
-      valueProvided: cells.valueProvided.trim() || null,
-      project: project ?? null,
-    },
-    bad,
-  };
-}
-
-/** Nothing typed apart from the prefilled event. */
-const isBlank = (cells: Cells) => COLUMNS.every((c) => c.key === 'project' || cells[c.key].trim() === '');
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Event the table shows; "" for relations with no event. New rows start in it. */
+  /** Event the table shows; "" for relations with no event. New rows are sponsors in it. */
   event: string;
   relations: ExternalRelation[];
-  events: string[];
   onApply: (changes: { create: ExternalRelationInput[]; update: { id: string; input: Partial<ExternalRelationInput> }[]; remove: string[] }) => Promise<void>;
 }
 
-export function RelationsTableDialog({ open, onOpenChange, event, relations, events, onApply }: Props) {
+export function RelationsTableDialog({ open, onOpenChange, event, relations, onApply }: Props) {
   const { toast } = useToast();
   const [rows, setRows] = useState<Row[]>([]);
   const [badCells, setBadCells] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const nextKey = useRef(0);
-  const newRow = (cells: Cells = blank(event)): Row => ({ key: nextKey.current++, cells });
+  const newRow = (cells: Cells = blank()): Row => ({
+    key: nextKey.current++,
+    cells,
+  });
 
   // Load the rows each time the table opens, plus a blank row to type into
   useEffect(() => {
@@ -124,8 +91,11 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, eve
     if (!/[\t\n]/.test(text.replace(/\r?\n$/, ''))) return; // one value: normal paste
     e.preventDefault();
     let grid = parseTsv(text);
-    // Skip a pasted header row
-    if (grid[0]?.[0]?.trim().toLowerCase() === 'name') grid = grid.slice(1);
+    // A pasted header row maps columns by name (extra columns such as "#" are skipped); otherwise fill from this cell
+    const header = grid[0]?.map(headerColumn) ?? [];
+    const byHeader = header.filter(Boolean).length >= 2;
+    const columnAt = (c: number): Col | undefined => (byHeader ? header[c] : COLUMNS[colIdx + c]?.key);
+    if (byHeader) grid = grid.slice(1);
     setRows((rs) => {
       const next = [...rs];
       grid.forEach((values, r) => {
@@ -133,8 +103,8 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, eve
         if (!next[at]) next.splice(at, 0, newRow());
         const cells = { ...next[at].cells };
         values.forEach((v, c) => {
-          const col = COLUMNS[colIdx + c];
-          if (col) cells[col.key] = v.trim();
+          const col = columnAt(c);
+          if (col) cells[col] = v.trim();
         });
         next[at] = { ...next[at], cells };
       });
@@ -145,34 +115,61 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, eve
   };
 
   const handleSave = async () => {
-    const changes = { create: [] as ExternalRelationInput[], update: [] as { id: string; input: Partial<ExternalRelationInput> }[], remove: [] as string[] };
+    const changes = {
+      create: [] as ExternalRelationInput[],
+      update: [] as { id: string; input: Partial<ExternalRelationInput> }[],
+      remove: [] as string[],
+    };
     const bad = new Set<string>();
     rows.forEach((row) => {
       const before = row.id ? original.get(row.id) : undefined;
       if (!before && isBlank(row.cells)) return;
       const changed = COLUMNS.filter((c) => !before || before[c.key] !== row.cells[c.key]).map((c) => c.key);
       if (changed.length === 0) return;
-      const { input, bad: badCols } = parseRow(row.cells, events);
-      badCols.forEach((c) => bad.add(`${row.key}:${c}`));
-      if (badCols.length) return;
-      if (!row.id) changes.create.push(input);
-      else changes.update.push({ id: row.id, input: Object.fromEntries(changed.map((c) => [c, input[c]])) });
+      if (!row.cells.name.trim()) {
+        bad.add(`${row.key}:name`);
+        return;
+      }
+      const value = (c: Col) => (c === 'name' ? row.cells.name.trim() : row.cells[c].trim() || null);
+      if (!row.id)
+        changes.create.push({
+          type: 'sponsor',
+          project: event || null,
+          ...Object.fromEntries(COLUMNS.map((c) => [c.key, value(c.key)])),
+          name: row.cells.name.trim(),
+        });
+      else
+        changes.update.push({
+          id: row.id,
+          input: Object.fromEntries(changed.map((c) => [c, value(c)])),
+        });
     });
     const kept = new Set(rows.map((r) => r.id));
     changes.remove = relations.filter((r) => !kept.has(r.id)).map((r) => r.id);
     setBadCells(bad);
     if (bad.size) {
-      toast({ title: 'Fix the highlighted cells', description: 'Nothing was saved.', variant: 'destructive' });
+      toast({
+        title: 'Every row needs a company',
+        description: 'Fill in the highlighted cells. Nothing was saved.',
+        variant: 'destructive',
+      });
       return;
     }
     if (!changes.create.length && !changes.update.length && !changes.remove.length) return onOpenChange(false);
     setSaving(true);
     try {
       await onApply(changes);
-      toast({ title: 'Table saved', description: `${changes.create.length} added, ${changes.update.length} edited, ${changes.remove.length} deleted in Notion.` });
+      toast({
+        title: 'Table saved',
+        description: `${changes.create.length} added, ${changes.update.length} edited, ${changes.remove.length} deleted in Notion.`,
+      });
       onOpenChange(false);
     } catch (err) {
-      toast({ title: "Couldn't save everything", description: `${(err as Error).message}. Rows saved before the error were kept; reopen the table to check.`, variant: 'destructive' });
+      toast({
+        title: "Couldn't save everything",
+        description: `${(err as Error).message}. Rows saved before the error were kept; reopen the table to check.`,
+        variant: 'destructive',
+      });
     } finally {
       setSaving(false);
     }
@@ -186,8 +183,8 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, eve
         <DialogHeader>
           <DialogTitle className="font-serif text-xl">{event || 'No event'}: edit as table</DialogTitle>
           <DialogDescription className="text-xs">
-            Paste cells copied from Excel or Google Sheets into any cell, in the column order below. Type is Sponsor, Partner or Speaker.
-            Notes are edited per relation, not here.
+            Paste cells copied from Excel or Google Sheets into any cell. Copy the header row too and columns are matched by name. New rows are added as
+            sponsors. Notes, type and amounts are edited per relation.
           </DialogDescription>
         </DialogHeader>
 
@@ -216,12 +213,11 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, eve
                         value={row.cells[c.key]}
                         onChange={(e) => setCell(rowIdx, c.key, e.target.value)}
                         onPaste={(e) => handlePaste(e, rowIdx, colIdx)}
-                        list={c.key === 'type' ? 'relation-types' : c.key === 'project' ? 'relation-events' : undefined}
                         aria-label={`${c.label}, row ${rowIdx + 1}`}
                         disabled={saving}
                         className={cn(
                           'w-full bg-transparent px-2 py-1.5 outline-none focus:bg-primary/5 focus:ring-1 focus:ring-inset focus:ring-primary',
-                          badCells.has(`${row.key}:${c.key}`) && 'bg-destructive/10 ring-1 ring-inset ring-destructive'
+                          badCells.has(`${row.key}:${c.key}`) && 'bg-destructive/10 ring-1 ring-inset ring-destructive',
                         )}
                       />
                     </td>
@@ -242,16 +238,6 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, eve
               ))}
             </tbody>
           </table>
-          <datalist id="relation-types">
-            {Object.values(TYPE_LABEL).map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-          <datalist id="relation-events">
-            {events.map((e) => (
-              <option key={e} value={e} />
-            ))}
-          </datalist>
         </div>
 
         <div className="flex items-center justify-between gap-4">

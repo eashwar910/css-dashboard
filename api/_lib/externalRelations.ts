@@ -14,7 +14,23 @@ import { number, richText, select, title, url, write } from './props.js';
 export type RelationTypeDto = 'sponsor' | 'partner' | 'speaker';
 
 
-export interface ExternalRelationDto {
+/** Outreach columns (all Notion rich text), keyed by DTO field. `Name` is the company. */
+export const TEXT_FIELDS = {
+  contact: 'Contact',
+  contactTitle: 'Contact Title',
+  email: 'Email',
+  status: 'Status',
+  whyTheyFit: 'Why They Fit',
+  askFor: 'Ask For',
+  linkedin: 'LinkedIn',
+  backupContact: 'Backup Contact',
+  emailCheck: 'Email Check',
+  source: 'Source',
+} as const;
+type TextField = keyof typeof TEXT_FIELDS;
+const TEXT_KEYS = Object.keys(TEXT_FIELDS) as TextField[];
+
+export interface ExternalRelationDto extends Record<TextField, string | null> {
   id: string;
   name: string;
   /** null when `Type of Relation` is unset. */
@@ -46,6 +62,7 @@ export function toExternalRelation(page: PageObjectResponse): ExternalRelationDt
     sponsorshipFormUrl: url(page, 'Sponsorship Form'),
     proofOfPaymentUrl: url(page, 'Proof of Payment'),
     project: select(page, 'Project'),
+    ...(Object.fromEntries(TEXT_KEYS.map((k) => [k, richText(page, TEXT_FIELDS[k])])) as Record<TextField, string | null>),
     url: page.url,
   };
 }
@@ -95,7 +112,7 @@ export async function addRelationEvent(value: unknown): Promise<string[]> {
 
 // ── Writes ───────────────────────────────────────────────────────────────────
 
-export interface ExternalRelationInput {
+export interface ExternalRelationInput extends Partial<Record<TextField, unknown>> {
   name?: unknown;
   type?: unknown;
   valueProvided?: unknown;
@@ -164,6 +181,7 @@ async function toProperties(input: ExternalRelationInput, requireAll: boolean): 
   if ('opsMyr' in input) props['Ops Amount (MYR)'] = write.number(parseAmount(input.opsMyr, 'Ops amount'));
   if ('sponsorshipFormUrl' in input) props['Sponsorship Form'] = { url: parseLink(input.sponsorshipFormUrl, 'Sponsorship form') };
   if ('proofOfPaymentUrl' in input) props['Proof of Payment'] = { url: parseLink(input.proofOfPaymentUrl, 'Proof of payment') };
+  for (const k of TEXT_KEYS) if (k in input) props[TEXT_FIELDS[k]] = write.richText(parseText(input[k], TEXT_FIELDS[k]));
   if ('project' in input) props.Project = write.select(parseProject(input.project, await loadRelationEvents()));
   return props;
 }

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api';
+import { RELATION_TEXT_FIELDS, type RelationTextField } from '@/lib/relationFields';
 import type { ExternalRelation, ExternalRelationInput, RelationType } from '@/hooks/useExternalRelations';
 
 interface ExternalRelationDialogProps {
@@ -34,7 +35,6 @@ function toAmount(value: string): number | null {
   return value.trim() === '' ? null : Number(value);
 }
 
-const TYPE_LABEL: Record<RelationType, string> = { sponsor: 'Sponsor', partner: 'Partner', speaker: 'Speaker' };
 
 /** The relation's Notion page body, as /api/event-content returns it. */
 interface NotesContent {
@@ -55,6 +55,7 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
   const [bountyMyr, setBountyMyr] = useState('');
   const [opsMyr, setOpsMyr] = useState('');
   const [sponsorshipFormUrl, setSponsorshipFormUrl] = useState('');
+  const [texts, setTexts] = useState<Partial<Record<RelationTextField, string>>>({});
   const [notes, setNotes] = useState<NotesState>({ kind: 'ready', content: null });
   /** The edited notes as Markdown; null until the first change. */
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
@@ -69,6 +70,7 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
     setBountyMyr(relation?.bountyMyr?.toString() ?? '');
     setOpsMyr(relation?.opsMyr?.toString() ?? '');
     setSponsorshipFormUrl(relation?.sponsorshipFormUrl ?? '');
+    setTexts(Object.fromEntries(RELATION_TEXT_FIELDS.map((f) => [f.key, relation?.[f.key] ?? ''])));
     setNotesDraft(null);
     if (!relation) {
       setNotes({ kind: 'ready', content: null });
@@ -105,6 +107,7 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
             sponsorshipFormUrl: sponsorshipFormUrl.trim() || null,
           }
         : { name: name.trim(), type, valueProvided: valueProvided.trim() || null };
+    for (const f of RELATION_TEXT_FIELDS) input[f.key] = texts[f.key]?.trim() || null;
     // New rows get their notes with the row; existing rows save them to the page body below
     if (!relation && notesDraft?.trim()) input.notes = notesDraft;
     setSaving(true);
@@ -165,9 +168,25 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
 
           {field(
             'rel-name',
-            `${TYPE_LABEL[type]} name *`,
+            type === 'speaker' ? 'Speaker name *' : 'Company *',
             <Input id="rel-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} style={{ borderRadius: 0 }} className="h-9 text-xs" required />
           )}
+
+          <div className="grid grid-cols-2 gap-4">
+            {RELATION_TEXT_FIELDS.map((f) => (
+              <div key={f.key} className={cn(f.key === 'whyTheyFit' && 'col-span-2')}>
+                {field(
+                  `rel-${f.key}`,
+                  f.label,
+                  f.key === 'whyTheyFit' ? (
+                    <Textarea id={`rel-${f.key}`} value={texts[f.key] ?? ''} onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))} maxLength={2000} rows={3} style={{ borderRadius: 0 }} className="text-xs" />
+                  ) : (
+                    <Input id={`rel-${f.key}`} value={texts[f.key] ?? ''} onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))} maxLength={2000} style={{ borderRadius: 0 }} className="h-9 text-xs" />
+                  )
+                )}
+              </div>
+            ))}
+          </div>
 
           {type === 'sponsor' ? (
             <>
