@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Plus, X } from 'lucide-react';
+import { AlertCircle, Minus, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { parseTsv } from '@/lib/tsv';
 import { RELATION_TEXT_FIELDS, type RelationTextField } from '@/lib/relationFields';
@@ -50,6 +50,7 @@ function headerColumn(text: string): Col | undefined {
     .replace(/\s*\(.*\)$/, '');
   if (!t) return undefined;
   if (t === 'name') return 'name';
+  if (t === 'ask for') return 'askFor'; // the outreach sheet's old header
   return COLUMNS.find((c) => c.label.toLowerCase().replace(/\s*\(.*\)$/, '') === t)?.key;
 }
 
@@ -241,15 +242,26 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, onA
         </div>
 
         <div className="flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => setRows((rs) => [...rs, newRow()])}
-            disabled={saving}
-            className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
-          >
-            <Plus className="h-3 w-3" />
-            Add row
-          </button>
+          <div className="flex flex-col items-start gap-1">
+            <button
+              type="button"
+              onClick={() => setRows((rs) => [...rs, newRow()])}
+              disabled={saving}
+              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
+            >
+              <Plus className="h-3 w-3" />
+              Add row
+            </button>
+            <button
+              type="button"
+              onClick={() => setRows((rs) => rs.slice(0, -1))}
+              disabled={saving || rows.length === 0}
+              className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
+            >
+              <Minus className="h-3 w-3" />
+              Delete row
+            </button>
+          </div>
           {removedCount > 0 && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <AlertCircle className="h-3.5 w-3.5" />

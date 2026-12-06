@@ -7,7 +7,7 @@ export const RELATION_TEXT_FIELDS = [
   { key: 'email', label: 'Email' },
   { key: 'status', label: 'Status' },
   { key: 'whyTheyFit', label: 'Why they fit (evidence)' },
-  { key: 'askFor', label: 'Ask for' },
+  { key: 'askFor', label: 'Sponsorship Tier' },
   { key: 'linkedin', label: 'LinkedIn' },
   { key: 'backupContact', label: 'Backup contact' },
   { key: 'emailCheck', label: 'Email check' },

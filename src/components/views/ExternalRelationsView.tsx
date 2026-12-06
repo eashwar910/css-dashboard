@@ -122,7 +122,7 @@ const SUMMARY: {
   { label: 'Company', value: (r) => r.name },
   { label: 'Email', value: (r) => r.email },
   { label: 'Status', value: (r) => r.status },
-  { label: 'Ask for', value: (r) => r.askFor },
+  { label: 'Sponsorship Tier', value: (r) => r.askFor },
 ];
 const SUMMARY_KEYS = new Set(['contact', 'email', 'status', 'askFor']);
 
