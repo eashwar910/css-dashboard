@@ -1,38 +1,18 @@
 import { useState } from 'react';
-import { AlertCircle, CalendarDays, Check, Clock, ExternalLink, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, CalendarDays, Check, Clock, ExternalLink, MapPin, Pencil, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { DetailFacts } from '@/components/DetailFacts';
 import { SectionHeader } from '@/components/SectionHeader';
 import { PageBody } from '@/components/PageBody';
 import { SubEvents } from '@/components/SubEvents';
-import { ExternalRelationDialog } from '@/components/ExternalRelationDialog';
+import { ExternalRelationsView } from '@/components/views/ExternalRelationsView';
 import { EventDetailsEditor, EventFinancePanel, EventStatusPicker, EventTodoPanel } from '@/components/views/EventsView';
 import { useEvents } from '@/hooks/useEvents';
-import { useExternalRelations, type ExternalRelation, type Project } from '@/hooks/useExternalRelations';
+import type { Project } from '@/hooks/useExternalRelations';
 import { useToast } from '@/hooks/use-toast';
 import { compareEvents, formatEventDateRange, formatEventTimeRange, isTba, STAGES } from '@/lib/eventDates';
-import { formatRM } from '@/lib/money';
 import type { Event } from '@/lib/types';
-
-
-const TYPE_LABEL = { sponsor: 'Sponsor', partner: 'Partner', speaker: 'Speaker' } as const;
-
-/** A sponsor's total: bounty plus ops, or null when neither is set. */
-function sponsorTotal(r: ExternalRelation): number | null {
-  return r.bountyMyr === null && r.opsMyr === null ? null : (r.bountyMyr ?? 0) + (r.opsMyr ?? 0);
-}
-
 
 /** Stage stepper: earlier stages read as done, the current one is filled. Click to move. */
 export function StagePicker({ event }: { event: Event }) {
@@ -79,156 +59,6 @@ export function StagePicker({ event }: { event: Event }) {
       </ol>
       {current === -1 && <p className="text-xs text-muted-foreground">No stage set yet.</p>}
     </div>
-  );
-}
-
-/** Sponsors (and any partners or speakers) tagged with this project in External Relations. */
-export function SponsorTracker({ project }: { project: Project }) {
-  const { data: relations, isLoading, error, save, remove } = useExternalRelations();
-  const { toast } = useToast();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<ExternalRelation | null>(null);
-  const [deleting, setDeleting] = useState<ExternalRelation | null>(null);
-  const [deletePending, setDeletePending] = useState(false);
-
-  const rows = relations.filter((r) => r.project === project);
-  const total = rows.reduce((sum, r) => sum + (sponsorTotal(r) ?? 0), 0);
-
-  const handleDelete = async () => {
-    if (!deleting) return;
-    setDeletePending(true);
-    try {
-      await remove(deleting.id);
-      toast({ title: 'Sponsor deleted', description: `"${deleting.name}" was moved to Notion's trash.` });
-      setDeleting(null);
-    } catch (err) {
-      toast({ title: "Couldn't delete", description: (err as Error).message, variant: 'destructive' });
-    } finally {
-      setDeletePending(false);
-    }
-  };
-
-  return (
-    <section>
-      <SectionHeader
-        title="Sponsors"
-        meta={isLoading ? 'Loading...' : `${rows.length} · ${formatRM(total)} total`}
-        action={
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-            className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary"
-          >
-            <Plus className="h-3 w-3" />
-            Add sponsor
-          </button>
-        }
-      />
-      {error ? (
-        <p className="flex items-center gap-2 text-xs text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          Couldn't load sponsors — try refreshing.
-        </p>
-      ) : isLoading ? (
-        <Skeleton className="h-10 w-full" />
-      ) : rows.length === 0 ? (
-        <p className="py-2 text-xs text-muted-foreground">No sponsors for {project} yet.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
-                <th className="px-2 py-2 font-semibold">Name</th>
-                <th className="px-2 py-2 text-right font-semibold">Bounty</th>
-                <th className="px-2 py-2 text-right font-semibold">Ops</th>
-                <th className="px-2 py-2 text-right font-semibold">Total</th>
-                <th className="w-24 px-2 py-2">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((r) => {
-                const rowTotal = sponsorTotal(r);
-                return (
-                  <tr key={r.id}>
-                    <td className="px-2 py-2.5">
-                      <span className="font-medium">{r.name}</span>
-                      {r.type && r.type !== 'sponsor' && <span className="ml-2 text-[11px] text-muted-foreground">{TYPE_LABEL[r.type]}</span>}
-                      {r.type !== 'sponsor' && r.valueProvided && <p className="mt-0.5 text-xs text-muted-foreground">{r.valueProvided}</p>}
-                    </td>
-                    <td className="px-2 py-2.5 text-right text-muted-foreground">{r.bountyMyr === null ? '—' : formatRM(r.bountyMyr)}</td>
-                    <td className="px-2 py-2.5 text-right text-muted-foreground">{r.opsMyr === null ? '—' : formatRM(r.opsMyr)}</td>
-                    <td className="px-2 py-2.5 text-right font-medium">{rowTotal === null ? '—' : formatRM(rowTotal)}</td>
-                    <td className="px-2 py-2.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <a href={r.url} target="_blank" rel="noopener noreferrer" title="Open in Notion" aria-label={`Open ${r.name} in Notion`} className="p-1 text-muted-foreground transition-colors hover:text-primary">
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          title="Edit"
-                          aria-label={`Edit ${r.name}`}
-                          onClick={() => {
-                            setEditing(r);
-                            setDialogOpen(true);
-                          }}
-                          className="p-1 text-muted-foreground transition-colors hover:text-primary"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button type="button" title="Delete" aria-label={`Delete ${r.name}`} onClick={() => setDeleting(r)} className="p-1 text-muted-foreground transition-colors hover:text-destructive">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <ExternalRelationDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        relation={editing}
-        // New rows are tagged with this project; edits leave the tag alone
-        onSave={(input, id) => save(id ? input : { ...input, project }, id)}
-      />
-
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && !deletePending && setDeleting(null)}>
-        <AlertDialogContent style={{ borderRadius: 0 }} className="border-border">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="font-serif text-lg font-semibold">Delete sponsor</AlertDialogTitle>
-            <AlertDialogDescription className="text-xs text-muted-foreground">
-              &ldquo;{deleting?.name}&rdquo; will be moved to Notion&apos;s trash. It can be restored from the trash in Notion for 30 days.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="mt-4 gap-2">
-            <AlertDialogCancel style={{ borderRadius: 0 }} disabled={deletePending}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              style={{ borderRadius: 0 }}
-              disabled={deletePending}
-              onClick={(e) => {
-                // Keep the dialog open until Notion confirms
-                e.preventDefault();
-                void handleDelete();
-              }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {deletePending ? 'Deleting…' : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
   );
 }
 
@@ -346,7 +176,7 @@ export function FlagshipView({ project, match, blurb }: { project: Project; matc
               <StagePicker event={event} />
             </section>
 
-            <SponsorTracker project={project} />
+            <ExternalRelationsView project={project} />
 
             <section>
               <SectionHeader title="Overview" />
