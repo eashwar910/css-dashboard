@@ -173,11 +173,25 @@ function RelationRow({
             <Value text={c.value(r)} />
           </td>
         ))}
+        <td className="w-8 py-2 pr-1 text-right">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
+            title="Edit"
+            aria-label={`Edit ${r.name}`}
+            className="p-1 text-muted-foreground transition-colors hover:text-primary"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        </td>
       </tr>
       {open && (
         <tr className="border-b border-border bg-muted/20">
           <td />
-          <td colSpan={SUMMARY.length} className="px-2 pb-4 pt-2">
+          <td colSpan={SUMMARY.length + 1} className="px-2 pb-4 pt-2">
             <div className="flex items-start gap-4">
               <dl className="grid flex-1 gap-x-8 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
                 {RELATION_TEXT_FIELDS.filter((f) => !SUMMARY_KEYS.has(f.key)).map((f) => (
@@ -426,6 +440,9 @@ export function ExternalRelationsView() {
                                     {c.label}
                                   </th>
                                 ))}
+                                <th className="w-8">
+                                  <span className="sr-only">Edit</span>
+                                </th>
                               </tr>
                             </thead>
                             <tbody>
