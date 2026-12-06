@@ -16,6 +16,7 @@ import { AddEventDialog } from '@/components/AddEventDialog';
 import { EpfPanel } from '@/components/EpfPanel';
 import { SectionHeader } from '@/components/SectionHeader';
 import { EventDetailsEditor } from '@/components/views/EventsView';
+import { ExternalRelationsView } from '@/components/views/ExternalRelationsView';
 import { useEvents } from '@/hooks/useEvents';
 import { useToast } from '@/hooks/use-toast';
 import { formatEventDateRange, formatEventTimeRange, isTba, STAGES } from '@/lib/eventDates';
@@ -153,6 +154,12 @@ export function SubEvents({ project, subEvents }: { project: string; subEvents: 
               )
             }
           />
+          {/* Same External Relations rows, so edits here show there too */}
+          {stage === 'Sponsor discovery' && (
+            <div className="mb-6">
+              <ExternalRelationsView project={project} />
+            </div>
+          )}
           {events.length === 0 ? (
             <p className="text-xs text-muted-foreground">No sub-events in this stage.</p>
           ) : (

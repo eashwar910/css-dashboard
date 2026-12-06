@@ -358,7 +358,8 @@ function AddEventDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenCh
   );
 }
 
-export function ExternalRelationsView() {
+/** The whole page, or with `project` just that event's section (embedded in its flagship page). */
+export function ExternalRelationsView({ project }: { project?: string } = {}) {
   const { data: relations, events, isLoading, error, save, remove, addEvent, applyChanges } = useExternalRelations();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -395,7 +396,7 @@ export function ExternalRelationsView() {
 
   const rowsFor = (event: string) => relations.filter((r) => (r.project ?? '') === event);
   // Every event, then "No event" when some rows have none
-  const sections = [...events, ...(relations.some((r) => !r.project || !events.includes(r.project)) ? [''] : [])];
+  const sections = project ? [project] : [...events, ...(relations.some((r) => !r.project || !events.includes(r.project)) ? [''] : [])];
   // A row tagged with an event that no longer exists shows under "No event"
   const sectionRows = (event: string) => (event ? rowsFor(event) : relations.filter((r) => !r.project || !events.includes(r.project)));
 
@@ -412,6 +413,7 @@ export function ExternalRelationsView() {
 
   return (
     <div className="space-y-12">
+      {!project && (
       <header className="border-b border-border pb-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -430,6 +432,7 @@ export function ExternalRelationsView() {
           </button>
         </div>
       </header>
+      )}
 
       {error ? (
         <div className="flex items-center gap-2 text-xs text-destructive">
