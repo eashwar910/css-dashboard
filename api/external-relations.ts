@@ -1,5 +1,6 @@
 // /api/external-relations
-//   GET                  sponsors, partners and speakers → { relations }
+//   GET                  sponsors, partners and speakers, and the events → { relations, events }
+//   PUT                  add an event { name } → { events }
 //   POST                 create { name, type, valueProvided?, bountyMyr?, opsMyr?,
 //                        sponsorshipFormUrl?, proofOfPaymentUrl?, project?, notes? } → { relation }
 //                        notes: Markdown for the page body
@@ -9,21 +10,26 @@
 
 import { requireCommittee } from './_lib/auth.js';
 import {
+  addRelationEvent,
   createExternalRelation,
   deleteExternalRelation,
   loadExternalRelations,
+  loadRelationEvents,
   updateExternalRelation,
 } from './_lib/externalRelations.js';
 import { jsonBody, pageIdParam, sendJson, withHandler } from './_lib/http.js';
 
 export default withHandler(
-  ['GET', 'POST', 'PATCH', 'DELETE'],
+  ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
   async (req, res) => {
     if (!(await requireCommittee(req, res))) return;
 
     switch (req.method) {
       case 'POST':
         sendJson(res, 201, { relation: await createExternalRelation(jsonBody(req)) });
+        return;
+      case 'PUT':
+        sendJson(res, 200, { events: await addRelationEvent(jsonBody(req).name) });
         return;
       case 'PATCH':
         sendJson(res, 200, { relation: await updateExternalRelation(pageIdParam(req), jsonBody(req)) });
@@ -33,7 +39,10 @@ export default withHandler(
         sendJson(res, 200, { ok: true });
         return;
       default:
-        sendJson(res, 200, { relations: await loadExternalRelations() });
+        {
+        const [relations, events] = await Promise.all([loadExternalRelations(), loadRelationEvents()]);
+        sendJson(res, 200, { relations, events });
+      }
     }
   },
   'external-relations',

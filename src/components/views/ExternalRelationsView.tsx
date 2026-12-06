@@ -10,12 +10,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { AlertCircle, ChevronDown, ExternalLink, Gift, Handshake, Mic, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, ChevronDown, ExternalLink, Gift, Handshake, HelpCircle, Mic, Pencil, Plus, Table2, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PageBody } from '@/components/PageBody';
+import { SectionHeader } from '@/components/SectionHeader';
+import { RelationsTableDialog } from '@/components/RelationsTableDialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { formatRM } from '@/lib/money';
-import { useExternalRelations, type ExternalRelation } from '@/hooks/useExternalRelations';
+import { useExternalRelations, type ExternalRelation, type RelationType } from '@/hooks/useExternalRelations';
 import { ExternalRelationDialog } from '@/components/ExternalRelationDialog';
 
 function formatBounty(amount: number | null) {
@@ -24,15 +29,6 @@ function formatBounty(amount: number | null) {
 
 function sum(values: (number | null)[]) {
   return values.reduce<number>((total, v) => total + (v ?? 0), 0);
-}
-
-function SectionHeader({ title, meta }: { title: string; meta: string }) {
-  return (
-    <div className="mb-4 flex items-baseline justify-between border-b border-border pb-2">
-      <h2 className="font-serif text-lg font-semibold">{title}</h2>
-      <span className="text-xs text-muted-foreground">{meta}</span>
-    </div>
-  );
 }
 
 function DocLink({ href, label }: { href: string | null; label: string }) {
@@ -104,19 +100,123 @@ function RowActions({ relation, onEdit, onDelete }: { relation: ExternalRelation
   );
 }
 
+const GROUPS: { type: RelationType | null; title: string; icon: typeof Handshake }[] = [
+  { type: 'sponsor', title: 'Sponsors', icon: Handshake },
+  { type: 'partner', title: 'Partners', icon: Gift },
+  { type: 'speaker', title: 'Speakers', icon: Mic },
+  { type: null, title: 'Needs a type', icon: HelpCircle },
+];
+
+/** One relation: its fields by type, notes toggle and actions. */
+function RelationRow({ relation: r, notesVersion, onEdit, onDelete }: { relation: ExternalRelation; notesVersion: number; onEdit: () => void; onDelete: () => void }) {
+  const Icon = GROUPS.find((g) => g.type === r.type)?.icon ?? HelpCircle;
+  return (
+    <article className="flex items-start gap-4 py-4">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-medium text-foreground">{r.name}</h3>
+        {r.type === 'sponsor' ? (
+          <div className="mt-1.5 grid gap-x-8 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+            <span>
+              Bounty: <span className="text-foreground">{formatBounty(r.bountyMyr)}</span>
+            </span>
+            <span>
+              Ops: <span className="text-foreground">{r.opsMyr === null ? '—' : formatRM(r.opsMyr)}</span>
+            </span>
+            <DocLink href={r.sponsorshipFormUrl} label="Sponsorship form" />
+            {/* Replaced by notes; older rows may still have a link */}
+            {r.proofOfPaymentUrl && <DocLink href={r.proofOfPaymentUrl} label="Proof of payment" />}
+          </div>
+        ) : r.type ? (
+          <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
+            {r.valueProvided ?? (r.type === 'speaker' ? 'Talk details not added yet.' : 'Value provided not added yet.')}
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-muted-foreground">No Sponsor/Partner/Speaker type yet. Edit to choose.</p>
+        )}
+        <RowNotes relation={r} version={notesVersion} />
+      </div>
+      <RowActions relation={r} onEdit={onEdit} onDelete={onDelete} />
+    </article>
+  );
+}
+
+function ActionButton({ onClick, icon: Icon, children }: { onClick: () => void; icon: typeof Plus; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-primary">
+      <Icon className="h-3 w-3" />
+      {children}
+    </button>
+  );
+}
+
+/** Small dialog to add an event (a Notion `Project` option). */
+function AddEventDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenChange: (open: boolean) => void; onAdd: (name: string) => Promise<void> }) {
+  const { toast } = useToast();
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    try {
+      await onAdd(name.trim());
+      toast({ title: 'Event added', description: `"${name.trim()}" is now an event in External Relations.` });
+      setName('');
+      onOpenChange(false);
+    } catch (err) {
+      toast({ title: "Couldn't add event", description: (err as Error).message, variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
+      <DialogContent style={{ borderRadius: 0 }} className="max-w-sm border-border">
+        <DialogHeader>
+          <DialogTitle className="font-serif text-xl">Add event</DialogTitle>
+          <DialogDescription className="text-xs">Sponsors, partners and speakers are grouped under events.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Tech Week 2027"
+            maxLength={100}
+            aria-label="Event name"
+            style={{ borderRadius: 0 }}
+            className="h-9 text-xs"
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" style={{ borderRadius: 0 }} onClick={() => onOpenChange(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" style={{ borderRadius: 0 }} disabled={!name.trim() || saving}>
+              {saving ? 'Adding…' : 'Add event'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function ExternalRelationsView() {
-  const { sponsors, partners, speakers, uncategorised, isLoading, error, save, remove } = useExternalRelations();
+  const { data: relations, events, isLoading, error, save, remove, addEvent, applyChanges } = useExternalRelations();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalRelation | null>(null);
+  /** Event a new relation is added to ("" = none). */
+  const [addingTo, setAddingTo] = useState('');
+  /** Event whose table is open ("" = no event), or null. */
+  const [tableEvent, setTableEvent] = useState<string | null>(null);
+  const [addEventOpen, setAddEventOpen] = useState(false);
   const [deleting, setDeleting] = useState<ExternalRelation | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [notesVersion, setNotesVersion] = useState(0);
-
-  const openAdd = () => {
-    setEditing(null);
-    setDialogOpen(true);
-  };
 
   const handleDelete = async () => {
     if (!deleting) return;
@@ -131,10 +231,12 @@ export function ExternalRelationsView() {
       setDeletePending(false);
     }
   };
-  const openEdit = (relation: ExternalRelation) => {
-    setEditing(relation);
-    setDialogOpen(true);
-  };
+
+  const rowsFor = (event: string) => relations.filter((r) => (r.project ?? '') === event);
+  // Every event, then "No event" when some rows have none
+  const sections = [...events, ...(relations.some((r) => !r.project || !events.includes(r.project)) ? [''] : [])];
+  // A row tagged with an event that no longer exists shows under "No event"
+  const sectionRows = (event: string) => (event ? rowsFor(event) : relations.filter((r) => !r.project || !events.includes(r.project)));
 
   const skeleton = (
     <div className="divide-y divide-border">
@@ -154,16 +256,16 @@ export function ExternalRelationsView() {
           <div>
             <h1 className="font-serif text-3xl font-semibold leading-tight sm:text-4xl">External Relations</h1>
             <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-              Sponsors, partners and speakers, from the External Relations database in Notion.
+              Sponsors, partners and speakers by event, from the External Relations database in Notion.
             </p>
           </div>
           <button
-            onClick={openAdd}
+            onClick={() => setAddEventOpen(true)}
             style={{ borderRadius: 0 }}
             className="flex w-fit items-center gap-2 border border-border bg-background px-4 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
           >
             <Plus className="h-3.5 w-3.5" />
-            Add relation
+            Add event
           </button>
         </div>
       </header>
@@ -173,122 +275,72 @@ export function ExternalRelationsView() {
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>Couldn't load external relations — try refreshing.</span>
         </div>
+      ) : isLoading ? (
+        skeleton
+      ) : sections.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No events yet. Add one to start adding sponsors, partners and speakers.</p>
       ) : (
-        <>
-          {/* ── Sponsors ──────────────────────────────────────────────── */}
-          <section>
-            <SectionHeader
-              title="Sponsors"
-              meta={
-                isLoading
-                  ? 'Loading...'
-                  : `${sponsors.length} · ${formatBounty(sum(sponsors.map((s) => s.bountyMyr)))} bounty · ${formatRM(sum(sponsors.map((s) => s.opsMyr)))} ops`
-              }
-            />
-            {isLoading ? (
-              skeleton
-            ) : sponsors.length === 0 ? (
-              <p className="py-4 text-xs text-muted-foreground">No sponsors yet.</p>
-            ) : (
-              <div className="divide-y divide-border">
-                {sponsors.map((s) => (
-                  <article key={s.id} className="flex items-start gap-4 py-4">
-                    <Handshake className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-medium text-foreground">
-                        {s.name}
-                        {s.project && <span className="ml-2 text-[11px] font-normal text-primary">{s.project}</span>}
-                      </h3>
-                      <div className="mt-1.5 grid gap-x-8 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-                        <span>
-                          Bounty: <span className="text-foreground">{formatBounty(s.bountyMyr)}</span>
-                        </span>
-                        <span>
-                          Ops: <span className="text-foreground">{s.opsMyr === null ? '—' : formatRM(s.opsMyr)}</span>
-                        </span>
-                        <DocLink href={s.sponsorshipFormUrl} label="Sponsorship form" />
-                        {/* Replaced by notes; older rows may still have a link */}
-                        {s.proofOfPaymentUrl && <DocLink href={s.proofOfPaymentUrl} label="Proof of payment" />}
+        sections.map((event) => {
+          const rows = sectionRows(event);
+          const sponsors = rows.filter((r) => r.type === 'sponsor');
+          return (
+            <section key={event || '__none'}>
+              <SectionHeader
+                title={event || 'No event'}
+                meta={`${rows.length} · ${formatBounty(sum(sponsors.map((s) => s.bountyMyr)))} bounty · ${formatRM(sum(sponsors.map((s) => s.opsMyr)))} ops`}
+                action={
+                  <>
+                    <ActionButton
+                      icon={Plus}
+                      onClick={() => {
+                        setEditing(null);
+                        setAddingTo(event);
+                        setDialogOpen(true);
+                      }}
+                    >
+                      Add relation
+                    </ActionButton>
+                    <ActionButton icon={Table2} onClick={() => setTableEvent(event)}>
+                      Edit as table
+                    </ActionButton>
+                  </>
+                }
+              />
+              {!event && <p className="mb-2 text-xs text-muted-foreground">These rows have no event. Use Edit as table to set the Event column.</p>}
+              {rows.length === 0 ? (
+                <p className="py-2 text-xs text-muted-foreground">No relations for {event} yet.</p>
+              ) : (
+                <div className="space-y-6">
+                  {GROUPS.map((g) => {
+                    const groupRows = rows.filter((r) => r.type === g.type);
+                    if (groupRows.length === 0) return null;
+                    return (
+                      <div key={g.title}>
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          {g.title} <span className="font-normal">· {groupRows.length}</span>
+                        </h3>
+                        <div className="divide-y divide-border">
+                          {groupRows.map((r) => (
+                            <RelationRow
+                              key={r.id}
+                              relation={r}
+                              notesVersion={notesVersion}
+                              onEdit={() => {
+                                setEditing(r);
+                                setDialogOpen(true);
+                              }}
+                              onDelete={() => setDeleting(r)}
+                            />
+                          ))}
+                        </div>
                       </div>
-                      <RowNotes relation={s} version={notesVersion} />
-                    </div>
-                    <RowActions relation={s} onEdit={() => openEdit(s)} onDelete={() => setDeleting(s)} />
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* ── Partners ──────────────────────────────────────────────── */}
-          <section>
-            <SectionHeader title="Partners" meta={isLoading ? 'Loading...' : `${partners.length}`} />
-            {isLoading ? (
-              skeleton
-            ) : partners.length === 0 ? (
-              <p className="py-4 text-xs text-muted-foreground">No partners yet.</p>
-            ) : (
-              <div className="divide-y divide-border">
-                {partners.map((p) => (
-                  <article key={p.id} className="flex items-start gap-4 py-4">
-                    <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-medium text-foreground">{p.name}</h3>
-                      <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
-                        {p.valueProvided ?? 'Value provided not added yet.'}
-                      </p>
-                      <RowNotes relation={p} version={notesVersion} />
-                    </div>
-                    <RowActions relation={p} onEdit={() => openEdit(p)} onDelete={() => setDeleting(p)} />
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* ── Speakers ──────────────────────────────────────────────── */}
-          <section>
-            <SectionHeader title="Speakers" meta={isLoading ? 'Loading...' : `${speakers.length}`} />
-            {isLoading ? (
-              skeleton
-            ) : speakers.length === 0 ? (
-              <p className="py-4 text-xs text-muted-foreground">No speakers yet.</p>
-            ) : (
-              <div className="divide-y divide-border">
-                {speakers.map((sp) => (
-                  <article key={sp.id} className="flex items-start gap-4 py-4">
-                    <Mic className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-medium text-foreground">{sp.name}</h3>
-                      <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
-                        {sp.valueProvided ?? 'Talk details not added yet.'}
-                      </p>
-                      <RowNotes relation={sp} version={notesVersion} />
-                    </div>
-                    <RowActions relation={sp} onEdit={() => openEdit(sp)} onDelete={() => setDeleting(sp)} />
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* ── Rows in Notion with no Type of Relation yet ───────────── */}
-          {!isLoading && uncategorised.length > 0 && (
-            <section>
-              <SectionHeader title="Needs a type" meta={`${uncategorised.length}`} />
-              <p className="mb-2 text-xs text-muted-foreground">
-                These rows have no Sponsor/Partner/Speaker type in Notion. Edit one to choose.
-              </p>
-              <div className="divide-y divide-border">
-                {uncategorised.map((r) => (
-                  <article key={r.id} className="flex items-center gap-4 py-3">
-                    <span className="flex-1 text-sm">{r.name}</span>
-                    <RowActions relation={r} onEdit={() => openEdit(r)} onDelete={() => setDeleting(r)} />
-                  </article>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
-          )}
-        </>
+          );
+        })
       )}
 
       <ExternalRelationDialog
@@ -298,8 +350,20 @@ export function ExternalRelationsView() {
           if (!open) setNotesVersion((v) => v + 1);
         }}
         relation={editing}
-        onSave={save}
+        // New rows are tagged with the section's event; edits leave the tag alone
+        onSave={(input, id) => save(id || !addingTo ? input : { ...input, project: addingTo }, id)}
       />
+
+      <RelationsTableDialog
+        open={tableEvent !== null}
+        onOpenChange={(open) => !open && setTableEvent(null)}
+        event={tableEvent ?? ''}
+        relations={tableEvent === null ? [] : sectionRows(tableEvent)}
+        events={events}
+        onApply={applyChanges}
+      />
+
+      <AddEventDialog open={addEventOpen} onOpenChange={setAddEventOpen} onAdd={addEvent} />
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && !deletePending && setDeleting(null)}>
         <AlertDialogContent style={{ borderRadius: 0 }} className="border-border">

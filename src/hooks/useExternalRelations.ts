@@ -12,7 +12,8 @@ import { useApiResource } from '@/hooks/useApiResource';
 
 export type RelationType = 'sponsor' | 'partner' | 'speaker';
 
-export type Project = 'Gilbot' | 'NottsHack';
+/** An event name: a Notion `Project` option, e.g. NottsHack. */
+export type Project = string;
 
 export interface ExternalRelation {
   id: string;
@@ -39,8 +40,9 @@ export type ExternalRelationInput = Partial<Omit<ExternalRelation, 'id' | 'url' 
 };
 
 export function useExternalRelations() {
-  const { data, isLoading, error, reload } = useApiResource<{ relations: ExternalRelation[] }>('external-relations');
+  const { data, isLoading, error, reload } = useApiResource<{ relations: ExternalRelation[]; events: Project[] }>('external-relations');
   const relations = useMemo(() => data?.relations ?? [], [data]);
+  const events = useMemo(() => data?.events ?? [], [data]);
 
   const sponsors = useMemo(() => relations.filter((r) => r.type === 'sponsor'), [relations]);
   const partners = useMemo(() => relations.filter((r) => r.type === 'partner'), [relations]);
@@ -68,5 +70,33 @@ export function useExternalRelations() {
     [reload]
   );
 
-  return { data: relations, sponsors, partners, speakers, uncategorised, isLoading, error, save, remove };
+  /** Add an event (a Notion `Project` option). */
+  const addEvent = useCallback(
+    async (name: string) => {
+      await apiFetch('external-relations', { method: 'PUT', body: JSON.stringify({ name }) });
+      reload();
+    },
+    [reload]
+  );
+
+  /**
+   * Apply a table edit: creates, edits and deletes run one at a time (Notion
+   * allows ~3 requests a second), then the list re-fetches once. Stops at the
+   * first failure; everything before it is already saved.
+   */
+  const applyChanges = useCallback(
+    async (changes: { create: ExternalRelationInput[]; update: { id: string; input: Partial<ExternalRelationInput> }[]; remove: string[] }) => {
+      try {
+        for (const input of changes.create) await apiFetch('external-relations', { method: 'POST', body: JSON.stringify(input) });
+        for (const { id, input } of changes.update)
+          await apiFetch(`external-relations?id=${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+        for (const id of changes.remove) await apiFetch(`external-relations?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      } finally {
+        reload();
+      }
+    },
+    [reload]
+  );
+
+  return { data: relations, events, addEvent, applyChanges, sponsors, partners, speakers, uncategorised, isLoading, error, save, remove };
 }

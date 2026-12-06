@@ -2,7 +2,8 @@
 // `Type of Relation` is Sponsor, Partner or Speaker. Sponsors use the money and
 // paperwork fields; partners use `Value Provided` (free text, e.g. AI credits),
 // and speakers use it for their talk details (topic, organisation, contact).
-// `Project` (Gilbot / NottsHack) ties a row to one of those event pages.
+// `Project` ties a row to an event (e.g. NottsHack); its select options are the
+// event list, so "Add event" adds an option.
 // Any committee member may add, edit or delete a relation; rows have no owner.
 
 import type { CreatePageParameters, PageObjectResponse } from '@notionhq/client';
@@ -12,8 +13,6 @@ import { number, richText, select, title, url, write } from './props.js';
 
 export type RelationTypeDto = 'sponsor' | 'partner' | 'speaker';
 
-/** `Project` options: the flagship events with their own tab. */
-export const PROJECTS = ['Gilbot', 'NottsHack'] as const;
 
 export interface ExternalRelationDto {
   id: string;
@@ -63,6 +62,37 @@ export async function loadExternalRelations(): Promise<ExternalRelationDto[]> {
   return (await relationPages()).map(toExternalRelation).filter((r) => r.name.trim() !== '');
 }
 
+/** The `Project` select options: every event, in Notion's order. Cached. */
+export async function loadRelationEvents(): Promise<string[]> {
+  return (await projectOptions()).map((o) => o.name);
+}
+
+async function projectOptions(): Promise<{ id: string; name: string }[]> {
+  return cached('externalRelations:events', async () => {
+    const source = await notion().dataSources.retrieve({ data_source_id: dataSourceId('externalRelations') });
+    const prop = 'properties' in source ? source.properties.Project : undefined;
+    return prop?.type === 'select' ? prop.select.options.map((o) => ({ id: o.id, name: o.name })) : [];
+  });
+}
+
+/** Add an event (a `Project` option). Returns the updated event list. */
+export async function addRelationEvent(value: unknown): Promise<string[]> {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) throw new HttpError(400, 'Event name is required');
+  // Notion forbids commas in select options
+  if (name.length > 100 || name.includes(',')) throw new HttpError(400, 'Event name must be 100 characters or fewer, with no commas');
+  cacheInvalidate('externalRelations:events');
+  const options = await projectOptions();
+  if (options.some((o) => o.name.toLowerCase() === name.toLowerCase())) throw new HttpError(409, `"${name}" already exists`);
+  // Sending the full list: options left out would be deleted
+  await notion().dataSources.update({
+    data_source_id: dataSourceId('externalRelations'),
+    properties: { Project: { select: { options: [...options.map((o) => ({ id: o.id })), { name }] } } },
+  });
+  cacheInvalidate('externalRelations:events');
+  return loadRelationEvents();
+}
+
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 export interface ExternalRelationInput {
@@ -90,10 +120,12 @@ function parseType(value: unknown): RelationTypeDto {
   throw new HttpError(400, "Type must be 'sponsor', 'partner' or 'speaker'");
 }
 
-function parseProject(value: unknown): string | null {
+/** An existing event's exact name (matched case-insensitively), so a typo can't create a new event. */
+function parseProject(value: unknown, events: string[]): string | null {
   if (value === null || value === '') return null;
-  if ((PROJECTS as readonly unknown[]).includes(value)) return value as string;
-  throw new HttpError(400, `Project must be one of: ${PROJECTS.join(', ')}`);
+  const match = typeof value === 'string' && events.find((e) => e.toLowerCase() === value.trim().toLowerCase());
+  if (match) return match;
+  throw new HttpError(400, `Event must be one of: ${events.join(', ')}`);
 }
 
 function parseText(value: unknown, label: string): string | null {
@@ -122,7 +154,7 @@ function parseLink(value: unknown, label: string): string | null {
 }
 
 /** Notion properties for the fields present in input. Fields left out are untouched. */
-function toProperties(input: ExternalRelationInput, requireAll: boolean): NonNullable<CreatePageParameters['properties']> {
+async function toProperties(input: ExternalRelationInput, requireAll: boolean): Promise<NonNullable<CreatePageParameters['properties']>> {
   const props: NonNullable<CreatePageParameters['properties']> = {};
   const has = (key: keyof ExternalRelationInput) => requireAll || key in input;
   if (has('name')) props.Name = write.title(parseName(input.name));
@@ -132,7 +164,7 @@ function toProperties(input: ExternalRelationInput, requireAll: boolean): NonNul
   if ('opsMyr' in input) props['Ops Amount (MYR)'] = write.number(parseAmount(input.opsMyr, 'Ops amount'));
   if ('sponsorshipFormUrl' in input) props['Sponsorship Form'] = { url: parseLink(input.sponsorshipFormUrl, 'Sponsorship form') };
   if ('proofOfPaymentUrl' in input) props['Proof of Payment'] = { url: parseLink(input.proofOfPaymentUrl, 'Proof of payment') };
-  if ('project' in input) props.Project = write.select(parseProject(input.project));
+  if ('project' in input) props.Project = write.select(parseProject(input.project, await loadRelationEvents()));
   return props;
 }
 
@@ -146,7 +178,7 @@ export async function createExternalRelation(input: ExternalRelationInput): Prom
   const notes = parseNotes(input.notes);
   const page = await notion().pages.create({
     parent: { type: 'data_source_id', data_source_id: dataSourceId('externalRelations') },
-    properties: toProperties(input, true),
+    properties: await toProperties(input, true),
     ...(notes ? { markdown: notes } : {}),
   });
   cacheInvalidate('externalRelations:');
@@ -156,7 +188,7 @@ export async function createExternalRelation(input: ExternalRelationInput): Prom
 
 export async function updateExternalRelation(id: string, input: ExternalRelationInput): Promise<ExternalRelationDto> {
   if (!(await retrievePageIn('externalRelations', id))) throw new HttpError(404, 'Relation not found');
-  const properties = toProperties(input, false);
+  const properties = await toProperties(input, false);
   if (Object.keys(properties).length === 0) throw new HttpError(400, 'Nothing to update');
   const page = await notion().pages.update({
     page_id: id,
