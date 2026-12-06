@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { apiFetch } from '@/lib/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   AlertDialog,
@@ -125,6 +126,52 @@ const SUMMARY: {
 ];
 const SUMMARY_KEYS = new Set(['contact', 'email', 'status', 'askFor']);
 
+// Notes previews load one Notion page body per row; at most 3 at once to stay under Notion's rate limit.
+let notesActive = 0;
+const notesQueue: (() => void)[] = [];
+async function limited<T>(load: () => Promise<T>): Promise<T> {
+  if (notesActive >= 3) await new Promise<void>((resolve) => notesQueue.push(resolve));
+  notesActive++;
+  try {
+    return await load();
+  } finally {
+    notesActive--;
+    notesQueue.shift()?.();
+  }
+}
+
+/** First line of Markdown notes as plain text. */
+function firstLine(markdown: string): string {
+  const line = markdown.split('\n').find((l) => l.trim() !== '') ?? '';
+  return line
+    .replace(/^\s*(- \[[ x]\]|#+|[-*+]|\d+\.|>)\s*/i, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`~]/g, '')
+    .trim();
+}
+
+/** One-line preview of a relation's notes (its Notion page body). */
+function NotesPreview({ id, version }: { id: string; version: number }) {
+  const [text, setText] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    setText(undefined);
+    limited(() => apiFetch<{ editorMarkdown: string }>(`event-content?id=${encodeURIComponent(id)}`))
+      .then((c) => !cancelled && setText(firstLine(c.editorMarkdown) || null))
+      .catch(() => !cancelled && setText(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [id, version]);
+  if (text === undefined) return <Skeleton className="h-3 w-24" />;
+  if (!text) return <span className="text-muted-foreground/60">—</span>;
+  return (
+    <span className="line-clamp-1 max-w-[260px] text-muted-foreground" title={text}>
+      {text}
+    </span>
+  );
+}
+
 /** A cell value, as a link when it is one. */
 function Value({ text }: { text: string | null }) {
   if (!text) return <span className="text-muted-foreground/60">—</span>;
@@ -168,11 +215,14 @@ function RelationRow({
         <td className="w-6 py-2.5 pl-1">
           <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', !open && '-rotate-90')} />
         </td>
-        {SUMMARY.map((c) => (
-          <td key={c.label} className={cn('px-2 py-2.5', c.label === 'Company' && 'font-medium')}>
+        {SUMMARY.map((c, i) => (
+          <td key={c.label} className={cn('px-3 py-2.5', i > 0 && 'border-l border-border/60', c.label === 'Company' && 'font-medium')}>
             <Value text={c.value(r)} />
           </td>
         ))}
+        <td className="border-l border-border/60 px-3 py-2.5">
+          <NotesPreview id={r.id} version={notesVersion} />
+        </td>
         <td className="w-8 py-2 pr-1 text-right">
           <button
             type="button"
@@ -191,7 +241,7 @@ function RelationRow({
       {open && (
         <tr className="border-b border-border bg-muted/20">
           <td />
-          <td colSpan={SUMMARY.length + 1} className="px-2 pb-4 pt-2">
+          <td colSpan={SUMMARY.length + 2} className="px-2 pb-4 pt-2">
             <div className="flex items-start gap-4">
               <dl className="grid flex-1 gap-x-8 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
                 {RELATION_TEXT_FIELDS.filter((f) => !SUMMARY_KEYS.has(f.key)).map((f) => (
@@ -441,11 +491,12 @@ export function ExternalRelationsView() {
                             <thead>
                               <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                                 <th className="w-6" />
-                                {SUMMARY.map((c) => (
-                                  <th key={c.label} className="px-2 py-2 font-semibold">
+                                {SUMMARY.map((c, i) => (
+                                  <th key={c.label} className={cn('px-3 py-2 font-semibold', i > 0 && 'border-l border-border/60')}>
                                     {c.label}
                                   </th>
                                 ))}
+                                <th className="border-l border-border/60 px-3 py-2 font-semibold">Notes</th>
                                 <th className="w-8">
                                   <span className="sr-only">Edit</span>
                                 </th>
