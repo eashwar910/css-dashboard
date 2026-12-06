@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api';
-import { RELATION_TEXT_FIELDS, type RelationTextField } from '@/lib/relationFields';
+import { RELATION_TEXT_FIELDS, statusOptions, type RelationTextField } from '@/lib/relationFields';
 import type { ExternalRelation, ExternalRelationInput, RelationType } from '@/hooks/useExternalRelations';
 
 interface ExternalRelationDialogProps {
@@ -178,7 +178,21 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
                 {field(
                   `rel-${f.key}`,
                   f.label,
-                  f.key === 'whyTheyFit' ? (
+                  f.key === 'status' ? (
+                    <select
+                      id="rel-status"
+                      value={texts.status ?? ''}
+                      onChange={(e) => setTexts((t) => ({ ...t, status: e.target.value }))}
+                      className="h-9 w-full border border-input bg-background px-2 text-xs focus:border-primary focus:outline-none"
+                    >
+                      <option value="">Not set</option>
+                      {statusOptions(texts.status ?? '').map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.key === 'whyTheyFit' ? (
                     <Textarea id={`rel-${f.key}`} value={texts[f.key] ?? ''} onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))} maxLength={2000} rows={3} style={{ borderRadius: 0 }} className="text-xs" />
                   ) : (
                     <Input id={`rel-${f.key}`} value={texts[f.key] ?? ''} onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))} maxLength={2000} style={{ borderRadius: 0 }} className="h-9 text-xs" />

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Minus, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { parseTsv } from '@/lib/tsv';
-import { RELATION_TEXT_FIELDS, type RelationTextField } from '@/lib/relationFields';
+import { RELATION_TEXT_FIELDS, statusOptions, type RelationTextField } from '@/lib/relationFields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import type { ExternalRelation, ExternalRelationInput } from '@/hooks/useExternalRelations';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Spreadsheet-style editor for one event's relations. Every cell is a text
+// Spreadsheet-style editor for one event's relations. Every cell but Status is a text
 // input; pasting a block copied from Excel / Google Sheets fills cells from
 // the one pasted into, adding rows as needed. Save diffs against the loaded
 // rows and sends only creates, changed fields and deletes.
@@ -210,6 +210,22 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, onA
                   <td className="border-b border-r border-border bg-muted/50 text-center text-muted-foreground">{rowIdx + 1}</td>
                   {COLUMNS.map((c, colIdx) => (
                     <td key={c.key} className="border-b border-r border-border p-0">
+                      {c.key === 'status' ? (
+                        <select
+                          value={row.cells.status}
+                          onChange={(e) => setCell(rowIdx, 'status', e.target.value)}
+                          aria-label={`${c.label}, row ${rowIdx + 1}`}
+                          disabled={saving}
+                          className="w-full bg-transparent px-1.5 py-1.5 outline-none focus:bg-primary/5 focus:ring-1 focus:ring-inset focus:ring-primary"
+                        >
+                          <option value="" />
+                          {statusOptions(row.cells.status).map((o) => (
+                            <option key={o} value={o}>
+                              {o}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
                       <input
                         value={row.cells[c.key]}
                         onChange={(e) => setCell(rowIdx, c.key, e.target.value)}
@@ -221,6 +237,7 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, onA
                           badCells.has(`${row.key}:${c.key}`) && 'bg-destructive/10 ring-1 ring-inset ring-destructive',
                         )}
                       />
+                      )}
                     </td>
                   ))}
                   <td className="border-b border-border text-center">
