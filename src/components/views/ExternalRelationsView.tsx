@@ -411,9 +411,15 @@ export function ExternalRelationsView() {
                     >
                       Add relation
                     </ActionButton>
-                    <ActionButton icon={Table2} onClick={() => setTableEvent(event)}>
+                    <button
+                      type="button"
+                      onClick={() => setTableEvent(event)}
+                      style={{ borderRadius: 0 }}
+                      className="flex items-center gap-1.5 border border-primary/60 bg-primary/10 px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+                    >
+                      <Table2 className="h-3.5 w-3.5" />
                       Edit as table
-                    </ActionButton>
+                    </button>
                   </>
                 }
               />
