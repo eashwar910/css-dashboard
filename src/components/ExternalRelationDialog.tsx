@@ -17,7 +17,8 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api';
-import { RELATION_TEXT_FIELDS, statusOptions, type RelationTextField } from '@/lib/relationFields';
+import { RELATION_TEXT_FIELDS, statusOptions, withCurrent, type RelationTextField } from '@/lib/relationFields';
+import { useTeamMembers } from '@/hooks/useTeamMembers';
 import type { ExternalRelation, ExternalRelationInput, RelationType } from '@/hooks/useExternalRelations';
 
 interface ExternalRelationDialogProps {
@@ -49,6 +50,7 @@ type NotesState = { kind: 'loading' } | { kind: 'ready'; content: NotesContent |
 /** Add or edit a sponsor, partner or speaker in the Notion External Relations database. */
 export function ExternalRelationDialog({ open, onOpenChange, relation, defaultType = 'sponsor', onSave }: ExternalRelationDialogProps) {
   const { toast } = useToast();
+  const memberNames = useTeamMembers().data.map((m) => m.name);
   const [type, setType] = useState<RelationType>('sponsor');
   const [name, setName] = useState('');
   const [valueProvided, setValueProvided] = useState('');
@@ -178,15 +180,15 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
                 {field(
                   `rel-${f.key}`,
                   f.label,
-                  f.key === 'status' ? (
+                  f.key === 'status' || f.key === 'contactedBy' ? (
                     <select
-                      id="rel-status"
-                      value={texts.status ?? ''}
-                      onChange={(e) => setTexts((t) => ({ ...t, status: e.target.value }))}
+                      id={`rel-${f.key}`}
+                      value={texts[f.key] ?? ''}
+                      onChange={(e) => setTexts((t) => ({ ...t, [f.key]: e.target.value }))}
                       className="h-9 w-full border border-input bg-background px-2 text-xs focus:border-primary focus:outline-none"
                     >
                       <option value="">Not set</option>
-                      {statusOptions(texts.status ?? '').map((o) => (
+                      {(f.key === 'status' ? statusOptions(texts.status ?? '') : withCurrent(memberNames, texts.contactedBy ?? '')).map((o) => (
                         <option key={o} value={o}>
                           {o}
                         </option>

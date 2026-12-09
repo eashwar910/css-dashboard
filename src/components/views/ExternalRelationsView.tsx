@@ -113,18 +113,13 @@ const GROUPS: {
   { type: null, title: 'Needs a type', icon: HelpCircle },
 ];
 
-/** Columns shown before a row is expanded. */
+/** Columns shown before a row is expanded: Company, then the first four outreach fields (Notes follows). */
+const SUMMARY_FIELDS = RELATION_TEXT_FIELDS.slice(0, 4);
 const SUMMARY: {
   label: string;
   value: (r: ExternalRelation) => string | null;
-}[] = [
-  { label: 'Contact', value: (r) => r.contact },
-  { label: 'Company', value: (r) => r.name },
-  { label: 'Email', value: (r) => r.email },
-  { label: 'Status', value: (r) => r.status },
-  { label: 'Sponsorship Tier', value: (r) => r.askFor },
-];
-const SUMMARY_KEYS = new Set(['contact', 'email', 'status', 'askFor']);
+}[] = [{ label: 'Company', value: (r) => r.name }, ...SUMMARY_FIELDS.map((f) => ({ label: f.label, value: (r: ExternalRelation) => r[f.key] }))];
+const SUMMARY_KEYS = new Set<string>(SUMMARY_FIELDS.map((f) => f.key));
 
 // Notes previews load one Notion page body per row; at most 3 at once to stay under Notion's rate limit.
 let notesActive = 0;

@@ -17,6 +17,9 @@ export type RelationTypeDto = 'sponsor' | 'partner' | 'speaker';
 /** Outreach columns (all Notion rich text), keyed by DTO field. `Name` is the company. */
 export const TEXT_FIELDS = {
   contact: 'Contact',
+  companyType: 'Company Type',
+  /** Committee member's name, picked from a dropdown. */
+  contactedBy: 'Contacted By',
   contactTitle: 'Contact Title',
   email: 'Email',
   status: 'Status',
