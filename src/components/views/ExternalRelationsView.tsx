@@ -113,8 +113,8 @@ const GROUPS: {
   { type: null, title: 'Needs a type', icon: HelpCircle },
 ];
 
-/** Columns shown before a row is expanded: Company, then the first four outreach fields (Notes follows). */
-const SUMMARY_FIELDS = RELATION_TEXT_FIELDS.slice(0, 4);
+/** Columns shown before a row is expanded: Company, then the first three outreach fields (Notes follows). */
+const SUMMARY_FIELDS = RELATION_TEXT_FIELDS.slice(0, 3);
 const SUMMARY: {
   label: string;
   value: (r: ExternalRelation) => string | null;

@@ -1,11 +1,11 @@
 // Outreach columns on External Relations (after Company, which is the relation's
-// name). The first four follow Company in the summary row. All are text in Notion.
+// name). The first three follow Company in the summary row. All are text in Notion.
 
 export const RELATION_TEXT_FIELDS = [
-  { key: 'email', label: 'Email' },
   { key: 'contactedBy', label: 'Contacted by' },
   { key: 'askFor', label: 'Sponsorship Tier' },
   { key: 'status', label: 'Status' },
+  { key: 'email', label: 'Email' },
   { key: 'companyType', label: 'Type of company' },
   { key: 'contact', label: 'Contact' },
   { key: 'contactTitle', label: 'Title' },
