@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Minus, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { parseTsv } from '@/lib/tsv';
-import { RELATION_TEXT_FIELDS, statusOptions, withCurrent, type RelationTextField } from '@/lib/relationFields';
+import { RELATION_TEXT_FIELDS, STATUS_TEXT_CLASS, statusOptions, statusRowClass, statusTone, tierOptions, withCurrent, type RelationTextField } from '@/lib/relationFields';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -10,7 +10,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { ExternalRelation, ExternalRelationInput } from '@/hooks/useExternalRelations';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Spreadsheet-style editor for one event's relations. Every cell but Status and Contacted by is a text
+// Spreadsheet-style editor for one event's relations. Every cell but Status, Contacted by and Sponsorship Tier is a text
 // input; pasting a block copied from Excel / Google Sheets fills cells from
 // the one pasted into, adding rows as needed. Save diffs against the loaded
 // rows and sends only creates, changed fields and deletes.
@@ -61,10 +61,12 @@ interface Props {
   /** Event the table shows; "" for relations with no event. New rows are sponsors in it. */
   event: string;
   relations: ExternalRelation[];
+  /** Tiers already used on any row, offered in the Sponsorship Tier dropdown. */
+  usedTiers?: (string | null)[];
   onApply: (changes: { create: ExternalRelationInput[]; update: { id: string; input: Partial<ExternalRelationInput> }[]; remove: string[] }) => Promise<void>;
 }
 
-export function RelationsTableDialog({ open, onOpenChange, event, relations, onApply }: Props) {
+export function RelationsTableDialog({ open, onOpenChange, event, relations, usedTiers = [], onApply }: Props) {
   const { toast } = useToast();
   const memberNames = useTeamMembers().data.map((m) => m.name);
   const [rows, setRows] = useState<Row[]>([]);
@@ -208,20 +210,31 @@ export function RelationsTableDialog({ open, onOpenChange, event, relations, onA
             </thead>
             <tbody>
               {rows.map((row, rowIdx) => (
-                <tr key={row.key}>
-                  <td className="border-b border-r border-border bg-muted/50 text-center text-muted-foreground">{rowIdx + 1}</td>
+                <tr key={row.key} className={statusRowClass(row.cells.status)}>
+                  <td className={cn('border-b border-r border-border bg-muted/50 text-center text-muted-foreground', statusTone(row.cells.status) && 'bg-transparent')}>
+                    {rowIdx + 1}
+                  </td>
                   {COLUMNS.map((c, colIdx) => (
                     <td key={c.key} className="border-b border-r border-border p-0">
-                      {c.key === 'status' || c.key === 'contactedBy' ? (
+                      {c.key === 'status' || c.key === 'contactedBy' || c.key === 'askFor' ? (
                         <select
                           value={row.cells[c.key]}
                           onChange={(e) => setCell(rowIdx, c.key, e.target.value)}
                           aria-label={`${c.label}, row ${rowIdx + 1}`}
                           disabled={saving}
-                          className="w-full bg-transparent px-1.5 py-1.5 outline-none focus:bg-primary/5 focus:ring-1 focus:ring-inset focus:ring-primary"
+                          className={cn(
+                            'w-full bg-transparent px-1.5 py-1.5 outline-none focus:bg-primary/5 focus:ring-1 focus:ring-inset focus:ring-primary [&>option]:bg-background [&>option]:font-normal [&>option]:text-foreground',
+                            // Status reads in the row's colour
+                            c.key === 'status' && statusTone(row.cells.status) && STATUS_TEXT_CLASS[statusTone(row.cells.status)!],
+                          )}
                         >
                           <option value="" />
-                          {(c.key === 'status' ? statusOptions(row.cells.status) : withCurrent(memberNames, row.cells.contactedBy)).map((o) => (
+                          {(c.key === 'status'
+                            ? statusOptions(row.cells.status)
+                            : c.key === 'askFor'
+                              ? tierOptions(row.cells.askFor, usedTiers)
+                              : withCurrent(memberNames, row.cells.contactedBy)
+                          ).map((o) => (
                             <option key={o} value={o}>
                               {o}
                             </option>

@@ -16,7 +16,17 @@ import { cn } from '@/lib/utils';
 import { PageBody } from '@/components/PageBody';
 import { SectionHeader } from '@/components/SectionHeader';
 import { RelationsTableDialog } from '@/components/RelationsTableDialog';
-import { RELATION_TEXT_FIELDS } from '@/lib/relationFields';
+import {
+  RELATION_TEXT_FIELDS,
+  STATUS_CONTROL_CLASS,
+  STATUS_DETAIL_CLASS,
+  STATUS_ROW_BASE,
+  STATUS_TEXT_CLASS,
+  statusRowClass,
+  statusTone,
+  tierOptions,
+  type RelationTextField,
+} from '@/lib/relationFields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -113,12 +123,16 @@ const GROUPS: {
   { type: null, title: 'Needs a type', icon: HelpCircle },
 ];
 
-/** Columns shown before a row is expanded: Company, then the first three outreach fields (Notes follows). */
+/** Columns shown before a row is expanded: Company, then Status, Contacted by and Sponsorship Tier (Notes follows). */
 const SUMMARY_FIELDS = RELATION_TEXT_FIELDS.slice(0, 3);
 const SUMMARY: {
+  key: 'name' | RelationTextField;
   label: string;
   value: (r: ExternalRelation) => string | null;
-}[] = [{ label: 'Company', value: (r) => r.name }, ...SUMMARY_FIELDS.map((f) => ({ label: f.label, value: (r: ExternalRelation) => r[f.key] }))];
+}[] = [
+  { key: 'name', label: 'Company', value: (r) => r.name },
+  ...SUMMARY_FIELDS.map((f) => ({ key: f.key, label: f.label, value: (r: ExternalRelation) => r[f.key] })),
+];
 const SUMMARY_KEYS = new Set<string>(SUMMARY_FIELDS.map((f) => f.key));
 
 // Notes previews load one Notion page body per row; at most 3 at once to stay under Notion's rate limit.
@@ -185,19 +199,80 @@ function Value({ text }: { text: string | null }) {
   return <span className="whitespace-pre-line">{text}</span>;
 }
 
+/** Sponsorship Tier picked right in the summary row; saved to Notion straight away. */
+function TierSelect({
+  relation,
+  usedTiers,
+  className,
+  onChange,
+}: {
+  relation: ExternalRelation;
+  usedTiers: (string | null)[];
+  className?: string;
+  onChange: (tier: string | null) => Promise<void>;
+}) {
+  const { toast } = useToast();
+  /** The value just picked, shown while it saves; null when showing the saved value. */
+  const [pending, setPending] = useState<string | null>(null);
+  const value = pending ?? relation.askFor ?? '';
+
+  // Drop the pending value once the list re-fetches (each fetch makes new row objects)
+  useEffect(() => setPending(null), [relation]);
+
+  const handleChange = async (next: string) => {
+    setPending(next);
+    try {
+      await onChange(next || null);
+    } catch (err) {
+      setPending(null);
+      toast({ title: "Couldn't save the tier", description: (err as Error).message, variant: 'destructive' });
+    }
+  };
+
+  return (
+    <select
+      value={value}
+      onChange={(e) => void handleChange(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      disabled={pending !== null}
+      aria-label={`Sponsorship tier for ${relation.name}`}
+      className={cn(
+        '-my-1 h-7 w-full min-w-[130px] cursor-pointer border border-border/60 bg-transparent px-1.5 text-xs text-foreground hover:border-primary focus:border-primary focus:outline-none disabled:cursor-wait disabled:opacity-60 [&>option]:bg-background [&>option]:text-foreground',
+        className,
+      )}
+    >
+      <option value="">—</option>
+      {tierOptions(value, usedTiers).map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** One relation as a summary row; clicking it shows every other field, notes and actions. */
 function RelationRow({
   relation: r,
   notesVersion,
+  usedTiers,
+  onTierChange,
   onEdit,
   onDelete,
 }: {
   relation: ExternalRelation;
   notesVersion: number;
+  /** Every tier on a loaded row, so the dropdown offers them all. */
+  usedTiers: (string | null)[];
+  onTierChange: (tier: string | null) => Promise<void>;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Rejected rows are tinted red, waiting-for-response rows orange
+  const toneKey = statusTone(r.status);
+  const tone = statusRowClass(r.status);
   return (
     <>
       <tr
@@ -205,14 +280,23 @@ function RelationRow({
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen((o) => !o))}
         tabIndex={0}
         aria-expanded={open}
-        className="cursor-pointer border-b border-border align-top transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+        className={cn(
+          'cursor-pointer border-b border-border align-top transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none',
+          tone,
+        )}
       >
         <td className="w-6 py-2.5 pl-1">
           <ChevronDown className={cn('h-3.5 w-3.5 text-muted-foreground transition-transform', !open && '-rotate-90')} />
         </td>
         {SUMMARY.map((c, i) => (
-          <td key={c.label} className={cn('px-3 py-2.5', i > 0 && 'border-l border-border/60', c.label === 'Company' && 'font-medium')}>
-            <Value text={c.value(r)} />
+          <td key={c.key} className={cn('px-3 py-2.5', i > 0 && 'border-l border-border/60', c.key === 'name' && 'font-medium')}>
+            {c.key === 'askFor' ? (
+              <TierSelect relation={r} usedTiers={usedTiers} className={toneKey ? STATUS_CONTROL_CLASS[toneKey] : undefined} onChange={onTierChange} />
+            ) : c.key === 'status' && toneKey ? (
+              <span className={STATUS_TEXT_CLASS[toneKey]}>{c.value(r)}</span>
+            ) : (
+              <Value text={c.value(r)} />
+            )}
           </td>
         ))}
         <td className="border-l border-border/60 px-3 py-2.5">
@@ -234,7 +318,7 @@ function RelationRow({
         </td>
       </tr>
       {open && (
-        <tr className="border-b border-border bg-muted/20">
+        <tr className={cn('border-b border-border bg-muted/20', STATUS_ROW_BASE, toneKey && STATUS_DETAIL_CLASS[toneKey])}>
           <td />
           <td colSpan={SUMMARY.length + 2} className="px-2 pb-4 pt-2">
             <div className="flex items-start gap-4">
@@ -355,7 +439,8 @@ function AddEventDialog({ open, onOpenChange, onAdd }: { open: boolean; onOpenCh
 
 /** The whole page, or with `project` just that event's section (embedded in its flagship page). */
 export function ExternalRelationsView({ project }: { project?: string } = {}) {
-  const { data: relations, events, isLoading, error, save, remove, addEvent, applyChanges } = useExternalRelations();
+  const { data: relations, events, isLoading, error, save, update, remove, addEvent, applyChanges } = useExternalRelations();
+  const usedTiers = relations.map((r) => r.askFor);
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ExternalRelation | null>(null);
@@ -490,7 +575,7 @@ export function ExternalRelationsView({ project }: { project?: string } = {}) {
                               <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                                 <th className="w-6" />
                                 {SUMMARY.map((c, i) => (
-                                  <th key={c.label} className={cn('px-3 py-2 font-semibold', i > 0 && 'border-l border-border/60')}>
+                                  <th key={c.key} className={cn('px-3 py-2 font-semibold', i > 0 && 'border-l border-border/60')}>
                                     {c.label}
                                   </th>
                                 ))}
@@ -506,6 +591,8 @@ export function ExternalRelationsView({ project }: { project?: string } = {}) {
                                   key={r.id}
                                   relation={r}
                                   notesVersion={notesVersion}
+                                  usedTiers={usedTiers}
+                                  onTierChange={(tier) => update(r.id, { askFor: tier })}
                                   onEdit={() => {
                                     setEditing(r);
                                     setDialogOpen(true);
@@ -533,6 +620,7 @@ export function ExternalRelationsView({ project }: { project?: string } = {}) {
           if (!open) setNotesVersion((v) => v + 1);
         }}
         relation={editing}
+        usedTiers={usedTiers}
         // New rows are tagged with the section's event; edits leave the tag alone
         onSave={(input, id) => save(id || !addingTo ? input : { ...input, project: addingTo }, id)}
       />
@@ -542,6 +630,7 @@ export function ExternalRelationsView({ project }: { project?: string } = {}) {
         onOpenChange={(open) => !open && setTableEvent(null)}
         event={tableEvent ?? ''}
         relations={tableEvent === null ? [] : sectionRows(tableEvent)}
+        usedTiers={usedTiers}
         onApply={applyChanges}
       />
 
