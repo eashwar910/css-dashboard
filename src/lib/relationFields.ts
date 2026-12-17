@@ -56,7 +56,7 @@ export function statusTone(status: string | null | undefined): StatusTone {
 export const STATUS_ROW_BASE = '[&>td:first-child]:border-l-4 [&>td:first-child]:border-l-transparent';
 
 /**
- * Tint from #FF0000 / #FFA500 / #22C55E / #3B82F6 across the row, a solid left accent, tinted top and
+ * Tint from #FF0000 / #FFA500 / #3B82F6 / #22C55E across the row, a solid left accent, tinted top and
  * bottom dividers. In dark mode the row's main text is white; muted text keeps the
  * theme's light grey. Light mode keeps the normal dark text, which reads on the tint.
  */
@@ -66,33 +66,33 @@ export const STATUS_ROW_CLASS: Record<Exclude<StatusTone, null>, string> = {
   waiting:
     'bg-[rgba(255,165,0,0.22)] hover:bg-[rgba(255,165,0,0.30)] focus-visible:bg-[rgba(255,165,0,0.30)] border-y border-y-[rgba(255,165,0,0.35)] dark:text-white [&>td:first-child]:border-l-[#FFA500]',
   discussion:
-    'bg-[rgba(34,197,94,0.22)] hover:bg-[rgba(34,197,94,0.30)] focus-visible:bg-[rgba(34,197,94,0.30)] border-y border-y-[rgba(34,197,94,0.35)] dark:text-white [&>td:first-child]:border-l-[#22C55E]',
-  secured:
     'bg-[rgba(59,130,246,0.22)] hover:bg-[rgba(59,130,246,0.30)] focus-visible:bg-[rgba(59,130,246,0.30)] border-y border-y-[rgba(59,130,246,0.35)] dark:text-white [&>td:first-child]:border-l-[#3B82F6]',
+  secured:
+    'bg-[rgba(34,197,94,0.22)] hover:bg-[rgba(34,197,94,0.30)] focus-visible:bg-[rgba(34,197,94,0.30)] border-y border-y-[rgba(34,197,94,0.35)] dark:text-white [&>td:first-child]:border-l-[#22C55E]',
 };
 
 /** The expanded details under a highlighted row: the same tint and accent, without the hover change. */
 export const STATUS_DETAIL_CLASS: Record<Exclude<StatusTone, null>, string> = {
   rejected: 'bg-[rgba(255,0,0,0.22)] border-b-[rgba(255,0,0,0.35)] [&>td:first-child]:border-l-[#FF0000]',
   waiting: 'bg-[rgba(255,165,0,0.22)] border-b-[rgba(255,165,0,0.35)] [&>td:first-child]:border-l-[#FFA500]',
-  discussion: 'bg-[rgba(34,197,94,0.22)] border-b-[rgba(34,197,94,0.35)] [&>td:first-child]:border-l-[#22C55E]',
-  secured: 'bg-[rgba(59,130,246,0.22)] border-b-[rgba(59,130,246,0.35)] [&>td:first-child]:border-l-[#3B82F6]',
+  discussion: 'bg-[rgba(59,130,246,0.22)] border-b-[rgba(59,130,246,0.35)] [&>td:first-child]:border-l-[#3B82F6]',
+  secured: 'bg-[rgba(34,197,94,0.22)] border-b-[rgba(34,197,94,0.35)] [&>td:first-child]:border-l-[#22C55E]',
 };
 
-/** Status text on a highlighted row: #FF8080 / #FFC966 / #86EFAC / #93C5FD in dark mode, deeper shades in light mode. */
+/** Status text on a highlighted row: #FF8080 / #FFC966 / #93C5FD / #86EFAC in dark mode, deeper shades in light mode. */
 export const STATUS_TEXT_CLASS: Record<Exclude<StatusTone, null>, string> = {
   rejected: 'font-semibold text-[#B00000] dark:text-[#FF8080]',
   waiting: 'font-semibold text-[#9A5A00] dark:text-[#FFC966]',
-  discussion: 'font-semibold text-[#15803D] dark:text-[#86EFAC]',
-  secured: 'font-semibold text-[#1D4ED8] dark:text-[#93C5FD]',
+  discussion: 'font-semibold text-[#1D4ED8] dark:text-[#93C5FD]',
+  secured: 'font-semibold text-[#15803D] dark:text-[#86EFAC]',
 };
 
 /** Dropdowns and inputs on a highlighted row: a translucent dark surface (light in light mode). Open lists keep normal colours. */
 export const STATUS_CONTROL_CLASS: Record<Exclude<StatusTone, null>, string> = {
   rejected: 'border-[rgba(255,0,0,0.35)] bg-white/60 dark:bg-[rgba(0,0,0,0.35)] dark:text-white',
   waiting: 'border-[rgba(255,165,0,0.35)] bg-white/60 dark:bg-[rgba(0,0,0,0.35)] dark:text-white',
-  discussion: 'border-[rgba(34,197,94,0.35)] bg-white/60 dark:bg-[rgba(0,0,0,0.35)] dark:text-white',
-  secured: 'border-[rgba(59,130,246,0.35)] bg-white/60 dark:bg-[rgba(0,0,0,0.35)] dark:text-white',
+  discussion: 'border-[rgba(59,130,246,0.35)] bg-white/60 dark:bg-[rgba(0,0,0,0.35)] dark:text-white',
+  secured: 'border-[rgba(34,197,94,0.35)] bg-white/60 dark:bg-[rgba(0,0,0,0.35)] dark:text-white',
 };
 
 /** Tailwind classes for a row: the aligned left border, plus the highlight for Rejected, waiting, Under Discussion and Secured. */
