@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api';
-import { RELATION_TEXT_FIELDS, statusOptions, withCurrent, type RelationTextField } from '@/lib/relationFields';
+import { RELATION_TEXT_FIELDS, statusOptions, tierOptions, withCurrent, type RelationTextField } from '@/lib/relationFields';
 import { useTeamMembers } from '@/hooks/useTeamMembers';
 import type { ExternalRelation, ExternalRelationInput, RelationType } from '@/hooks/useExternalRelations';
 
@@ -28,6 +28,8 @@ interface ExternalRelationDialogProps {
   relation: ExternalRelation | null;
   /** Type preselected when adding. */
   defaultType?: RelationType;
+  /** Tiers already used on other rows, offered in the Sponsorship Tier dropdown. */
+  usedTiers?: (string | null)[];
   onSave: (input: ExternalRelationInput, id?: string) => Promise<void>;
 }
 
@@ -48,7 +50,7 @@ interface NotesContent {
 type NotesState = { kind: 'loading' } | { kind: 'ready'; content: NotesContent | null } | { kind: 'error' };
 
 /** Add or edit a sponsor, partner or speaker in the Notion External Relations database. */
-export function ExternalRelationDialog({ open, onOpenChange, relation, defaultType = 'sponsor', onSave }: ExternalRelationDialogProps) {
+export function ExternalRelationDialog({ open, onOpenChange, relation, defaultType = 'sponsor', usedTiers = [], onSave }: ExternalRelationDialogProps) {
   const { toast } = useToast();
   const memberNames = useTeamMembers().data.map((m) => m.name);
   const [type, setType] = useState<RelationType>('sponsor');
@@ -180,7 +182,7 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
                 {field(
                   `rel-${f.key}`,
                   f.label,
-                  f.key === 'status' || f.key === 'contactedBy' ? (
+                  f.key === 'status' || f.key === 'contactedBy' || f.key === 'askFor' ? (
                     <select
                       id={`rel-${f.key}`}
                       value={texts[f.key] ?? ''}
@@ -188,7 +190,12 @@ export function ExternalRelationDialog({ open, onOpenChange, relation, defaultTy
                       className="h-9 w-full border border-input bg-background px-2 text-xs focus:border-primary focus:outline-none"
                     >
                       <option value="">Not set</option>
-                      {(f.key === 'status' ? statusOptions(texts.status ?? '') : withCurrent(memberNames, texts.contactedBy ?? '')).map((o) => (
+                      {(f.key === 'status'
+                        ? statusOptions(texts.status ?? '')
+                        : f.key === 'askFor'
+                          ? tierOptions(texts.askFor ?? '', usedTiers)
+                          : withCurrent(memberNames, texts.contactedBy ?? '')
+                      ).map((o) => (
                         <option key={o} value={o}>
                           {o}
                         </option>

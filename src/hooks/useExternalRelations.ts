@@ -8,7 +8,8 @@ import type { RelationTextField } from '@/lib/relationFields';
 //
 // Sponsors, partners and speakers from GET /api/external-relations (Notion: Team
 // Dashboard > External Relations). save() creates or edits a row in Notion,
-// remove() moves one to Notion's trash; both re-fetch the list.
+// update() changes some of its fields, remove() moves one to Notion's trash;
+// each re-fetches the list.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type RelationType = 'sponsor' | 'partner' | 'speaker';
@@ -63,6 +64,15 @@ export function useExternalRelations() {
     [reload]
   );
 
+  /** Change some fields of one row (e.g. the tier picked in the table), leaving the rest alone. */
+  const update = useCallback(
+    async (id: string, input: Partial<ExternalRelationInput>) => {
+      await apiFetch(`external-relations?id=${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) });
+      reload();
+    },
+    [reload]
+  );
+
   /** Move a row to Notion's trash (restorable there for 30 days). */
   const remove = useCallback(
     async (id: string) => {
@@ -100,5 +110,5 @@ export function useExternalRelations() {
     [reload]
   );
 
-  return { data: relations, events, addEvent, applyChanges, sponsors, partners, speakers, uncategorised, isLoading, error, save, remove };
+  return { data: relations, events, addEvent, applyChanges, sponsors, partners, speakers, uncategorised, isLoading, error, save, update, remove };
 }
